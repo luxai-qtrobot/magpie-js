@@ -1,6 +1,6 @@
 {
   "name": "@luxai-qtrobot/magpie",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "description": "MAGPIE messaging engine for TypeScript/JavaScript — transport-agnostic streaming and RPC over MQTT/WebSocket",
   "keywords": [
     "mqtt",
