@@ -594,6 +594,13 @@ Serve loop (same for all):
 // Just keep the process alive and the schema handles everything
 ```
 
+Tool handlers may return a native MCP result. `McpSchema.imageResult()`
+creates the standard MCP image content block from encoded bytes or base64:
+
+```typescript
+schema.register('capture', () => McpSchema.imageResult(jpegBytes, 'image/jpeg'))
+```
+
 #### Agent / cloud side — call tools with @modelcontextprotocol/sdk Client
 
 ```typescript

@@ -395,6 +395,17 @@ describe('McpSchema tools/call', () => {
     expect((result.content as Record<string, unknown>[])[0].text).toContain('7')
   })
 
+  it('preserves a native image tool result', async () => {
+    const schema = new McpSchema()
+    schema.register('capture', () => McpSchema.imageResult(new Uint8Array([0xff, 0xd8])))
+    const resp = await schema.dispatch(req('tools/call', { name: 'capture' })) as Record<string, unknown>
+    const result = resp.result as Record<string, unknown>
+    expect(result.isError).toBe(false)
+    expect((result.content as Record<string, unknown>[])[0]).toEqual({
+      type: 'image', data: '/9g=', mimeType: 'image/jpeg',
+    })
+  })
+
   it('returns isError:true for unknown tool', async () => {
     const schema = new McpSchema()
     const resp = await schema.dispatch(req('tools/call', { name: 'nope' })) as Record<string, unknown>

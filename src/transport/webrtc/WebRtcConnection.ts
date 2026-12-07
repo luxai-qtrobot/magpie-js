@@ -8,9 +8,8 @@
  * - Uses the browser's native RTCPeerConnection; no extra dependencies needed.
  * - Signaling (SDP offer/answer + ICE candidates) is exchanged via a
  *   WebRtcSignaler — use MQTT or HTTP for internet connectivity.
- * - Role (offer vs answer) is auto-negotiated: both peers broadcast a "hello"
- *   message that includes their topic lists; the peer with the lexicographically
- *   higher peerId creates the offer using the union of both sides' topics.
+ * - Explicit host/client roles determine offer vs answer. Mesh peers use the
+ *   lexicographically higher peerId as the offerer.
  * - Each entry in videoTopics/audioTopics maps to one RTP transceiver (m-line).
  *   Both sides use the full union so m-line counts always match.
  * - Data channel routing uses the same wire envelope as Python:
@@ -55,6 +54,7 @@ class PeerWebRtcConnection {
   // ---- Config -------------------------------------------------------------
   private readonly _signaler: WebRtcSignaler
   private readonly _reconnect: boolean
+  private readonly _role: PeerRole
   private readonly _opts: {
     stunServers: string[]
     turnServers: WebRtcTurnServer[]
@@ -138,10 +138,12 @@ class PeerWebRtcConnection {
       webrtcOptions?: WebRtcOptions
       peerId?: string
       onReady?: (ready: boolean) => void
+      role?: PeerRole
     },
   ) {
     this._signaler = signaler
     this._reconnect = options?.reconnect ?? false
+    this._role = options?.role ?? 'mesh'
     this.sessionId = signaler.sessionId
     this._peerId = options?.peerId ?? getUniqueId().slice(-16)
     this._onReady = options?.onReady
@@ -766,7 +768,13 @@ class PeerWebRtcConnection {
 
       if (!this._roleDecided) {
         this._roleDecided = true
-        if (this._peerId > remotePeerId) {
+        const remoteRole = (msg['role'] as PeerRole | undefined) ?? 'mesh'
+        const makeOffer = this._role === 'host' && remoteRole === 'client'
+          ? true
+          : this._role === 'client' && remoteRole === 'host'
+            ? false
+            : this._peerId > remotePeerId
+        if (makeOffer) {
           Logger.debug(`WebRtcConnection(${this._peerId}): role = offer`)
           await this._createOffer()
         } else {
@@ -1144,6 +1152,7 @@ export class WebRtcConnection {
             videoTopics: [...this._videoTopics], audioTopics: [...this._audioTopics],
           },
           peerId: this._peerId,
+          role: this.role,
           onReady: ready => {
             if (ready) {
               this._everConnected = true

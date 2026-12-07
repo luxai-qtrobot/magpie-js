@@ -29,6 +29,23 @@ function toText(value: unknown): string {
   return String(value)
 }
 
+function isToolResult(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const content = (value as Record<string, unknown>).content
+  return Array.isArray(content) && content.every(item =>
+    typeof item === 'object' && item !== null && typeof (item as Record<string, unknown>).type === 'string'
+  )
+}
+
+function bytesToBase64(data: Uint8Array): string {
+  let binary = ''
+  const chunkSize = 0x8000
+  for (let offset = 0; offset < data.length; offset += chunkSize) {
+    binary += String.fromCharCode(...data.subarray(offset, offset + chunkSize))
+  }
+  return globalThis.btoa(binary)
+}
+
 export class McpSchema extends JsonRpcSchema {
   private _serverName: string
   private _serverVersion: string
@@ -84,6 +101,22 @@ export class McpSchema extends JsonRpcSchema {
       },
       outputSchema: null,
     })
+  }
+
+  /** Build a native MCP image result from encoded image bytes or base64. */
+  static imageResult(
+    data: Uint8Array | ArrayBuffer | string,
+    mimeType = 'image/jpeg',
+    text?: string,
+  ): Record<string, unknown> {
+    const encoded = typeof data === 'string'
+      ? data
+      : bytesToBase64(data instanceof Uint8Array ? data : new Uint8Array(data))
+    const content: Record<string, unknown>[] = [
+      { type: 'image', data: encoded, mimeType },
+    ]
+    if (text) content.push({ type: 'text', text })
+    return { content, isError: false }
   }
 
   // ----------------------------------------------------------------
@@ -172,6 +205,9 @@ export class McpSchema extends JsonRpcSchema {
 
     try {
       const result = await Promise.resolve(entry.func(params?.arguments as Record<string, unknown>))
+      if (isToolResult(result)) {
+        return { ...result, isError: result.isError ?? false }
+      }
       const response: Record<string, unknown> = {
         content: [{ type: 'text', text: toText(result) }],
         isError: false,
